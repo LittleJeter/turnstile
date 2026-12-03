@@ -1,0 +1,32 @@
+id: ITDR-005
+name: AWS CloudTrail Logging Tampering or Defense Evasion
+description: >
+  Detects attempts to disable, delete, or alter AWS CloudTrail audit trails to blind
+  security monitoring and conceal post-compromise activity.
+severity: critical
+enabled: true
+log_sources:
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Defense Evasion
+  technique_id: T1562.008
+  technique_name: "Impair Defenses: Disable or Modify Cloud Logs"
+rule_type: event_match
+group_by: actor_email
+match:
+  activity_name:
+    in:
+      - StopLogging
+      - DeleteTrail
+      - UpdateTrail
+      - PutEventSelectors
+  status: SUCCESS
+false_positives:
+  - Planned security engineering maintenance on organization CloudTrail configurations
+triage_runbook:
+  - Immediately verify trail logging state and re-enable CloudTrail if stopped
+  - Treat any unscheduled StopLogging/DeleteTrail call as an active compromise indicator
+  - Quarantine the initiating principal and audit all API calls within the surrounding 2 hours
+recommended_actions:
+  - attach_iam_deny_all
+  - disable_iam_access_keys

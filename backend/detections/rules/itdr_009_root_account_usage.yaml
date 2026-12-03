@@ -1,0 +1,26 @@
+id: ITDR-009
+name: AWS Root Account Activity Detected
+description: >
+  Detects any AWS console login or API call performed by the AWS account root principal,
+  which bypasses IAM least-privilege boundaries and should remain locked for break-glass use only.
+severity: critical
+enabled: true
+log_sources:
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Privilege Escalation
+  technique_id: T1078.004
+  technique_name: "Valid Accounts: Cloud Accounts"
+rule_type: event_match
+group_by: actor_email
+match:
+  actor_type: Root
+false_positives:
+  - Approved break-glass AWS account billing or organization root maintenance
+triage_runbook:
+  - Verify immediately with cloud platform leadership whether a break-glass procedure is active
+  - Check if root access keys exist or were created during the session
+  - Rotate root password and hardware MFA token if usage is unapproved
+recommended_actions:
+  - attach_iam_deny_all
+  - disable_iam_access_keys

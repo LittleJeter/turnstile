@@ -1,0 +1,52 @@
+rule_id: ITDR-002
+cases:
+  - name: nyc_to_frankfurt_in_15_minutes_triggers
+    should_trigger: true
+    events:
+      - uuid: t2-1
+        eventType: user.session.start
+        published: "2026-11-01T10:00:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client:
+          ipAddress: 198.51.100.14
+          geographicalContext:
+            country: US
+            city: New York
+            geolocation: { lat: 40.7128, lon: -74.0060 }
+        outcome: { result: SUCCESS }
+      - uuid: t2-2
+        eventType: user.session.start
+        published: "2026-11-01T10:15:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client:
+          ipAddress: 185.220.101.42
+          geographicalContext:
+            country: DE
+            city: Frankfurt
+            geolocation: { lat: 50.1109, lon: 8.6821 }
+        outcome: { result: SUCCESS }
+  - name: same_city_relogin_benign
+    should_trigger: false
+    events:
+      - uuid: t2-b1
+        eventType: user.session.start
+        published: "2026-11-01T10:00:00Z"
+        actor: { alternateId: david.kim@acme.io, type: User }
+        client:
+          ipAddress: 198.51.100.25
+          geographicalContext:
+            country: US
+            city: San Francisco
+            geolocation: { lat: 37.7749, lon: -122.4194 }
+        outcome: { result: SUCCESS }
+      - uuid: t2-b2
+        eventType: user.session.start
+        published: "2026-11-01T10:30:00Z"
+        actor: { alternateId: david.kim@acme.io, type: User }
+        client:
+          ipAddress: 198.51.100.25
+          geographicalContext:
+            country: US
+            city: San Francisco
+            geolocation: { lat: 37.7749, lon: -122.4194 }
+        outcome: { result: SUCCESS }

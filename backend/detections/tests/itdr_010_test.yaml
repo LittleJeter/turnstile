@@ -1,0 +1,26 @@
+rule_id: ITDR-010
+cases:
+  - name: okta_super_admin_grant_triggers
+    should_trigger: true
+    events:
+      - uuid: t10-1
+        eventType: user.account.privilege.grant
+        published: "2026-11-01T12:00:00Z"
+        actor: { alternateId: priya.nair@acme.io, type: User }
+        client: { ipAddress: 91.240.118.172 }
+        outcome: { result: SUCCESS }
+        debugContext:
+          debugData:
+            privilegeGranted: SUPER_ADMIN
+  - name: okta_helpdesk_admin_grant_benign
+    should_trigger: false
+    events:
+      - uuid: t10-b1
+        eventType: user.account.privilege.grant
+        published: "2026-11-01T12:00:00Z"
+        actor: { alternateId: priya.nair@acme.io, type: User }
+        client: { ipAddress: 198.51.100.25 }
+        outcome: { result: SUCCESS }
+        debugContext:
+          debugData:
+            privilegeGranted: HELP_DESK_ADMIN

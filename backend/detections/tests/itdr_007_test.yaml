@@ -1,0 +1,30 @@
+rule_id: ITDR-007
+cases:
+  - name: okta_mfa_reset_followed_by_aws_assume_role_triggers
+    should_trigger: true
+    events:
+      - uuid: t7-1
+        eventType: user.mfa.factor.reset_all
+        published: "2026-11-01T10:18:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: SUCCESS }
+      - eventID: t7-2
+        eventTime: "2026-11-01T10:21:00Z"
+        eventSource: sts.amazonaws.com
+        eventName: AssumeRoleWithSAML
+        sourceIPAddress: 185.220.101.42
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/PlatformDeployRole/alice.chen@acme.io
+  - name: routine_aws_assume_role_without_mfa_reset_benign
+    should_trigger: false
+    events:
+      - eventID: t7-b1
+        eventTime: "2026-11-01T10:21:00Z"
+        eventSource: sts.amazonaws.com
+        eventName: AssumeRoleWithSAML
+        sourceIPAddress: 198.51.100.25
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/ReadOnlyEngineerRole/david.kim@acme.io

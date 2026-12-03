@@ -1,0 +1,50 @@
+rule_id: ITDR-001
+cases:
+  - name: mfa_push_bombing_then_approval_triggers
+    should_trigger: true
+    events:
+      - uuid: t1-1
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:00:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: FAILURE, reason: USER_REJECTED_PUSH }
+      - uuid: t1-2
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:00:30Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: FAILURE, reason: USER_REJECTED_PUSH }
+      - uuid: t1-3
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:01:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: FAILURE, reason: USER_REJECTED_PUSH }
+      - uuid: t1-4
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:01:30Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: FAILURE, reason: USER_REJECTED_PUSH }
+      - uuid: t1-5
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:02:00Z"
+        actor: { alternateId: alice.chen@acme.io, type: User }
+        client: { ipAddress: 185.220.101.42 }
+        outcome: { result: SUCCESS }
+  - name: single_mistap_then_approval_benign
+    should_trigger: false
+    events:
+      - uuid: t1-b1
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:00:00Z"
+        actor: { alternateId: david.kim@acme.io, type: User }
+        client: { ipAddress: 198.51.100.25 }
+        outcome: { result: FAILURE, reason: USER_REJECTED_PUSH }
+      - uuid: t1-b2
+        eventType: user.authentication.auth_via_mfa
+        published: "2026-11-01T10:00:20Z"
+        actor: { alternateId: david.kim@acme.io, type: User }
+        client: { ipAddress: 198.51.100.25 }
+        outcome: { result: SUCCESS }

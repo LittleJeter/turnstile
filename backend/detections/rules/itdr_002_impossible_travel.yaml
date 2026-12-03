@@ -1,0 +1,32 @@
+id: ITDR-002
+name: Impossible Travel / Anomalous Geo-Velocity Authentication
+description: >
+  Detects consecutive successful authentications by the same identity from geographically
+  distant locations exceeding realistic commercial travel velocity (> 900 km/h).
+severity: high
+enabled: true
+log_sources:
+  - okta
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Initial Access
+  technique_id: T1078.004
+  technique_name: "Valid Accounts: Cloud Accounts"
+rule_type: geo_velocity
+window_minutes: 120
+group_by: actor_email
+max_kmh: 900
+min_distance_km: 500
+match:
+  ocsf_class_uid: 3002
+  status: SUCCESS
+false_positives:
+  - Corporate VPN split-tunneling or cloud proxy egress switching regions mid-session
+  - Shared service accounts used across geographically distributed CI runners
+triage_runbook:
+  - Check whether either source IP belongs to corporate VPN or known ZTNA egress ranges
+  - Inspect User-Agent differences between the origin and destination sessions
+  - Correlate with MFA fatigue or privileged cloud API activity
+recommended_actions:
+  - revoke_okta_sessions
+  - attach_iam_deny_all

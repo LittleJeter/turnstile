@@ -1,0 +1,43 @@
+id: ITDR-003
+name: AWS IAM Admin or Wildcard Policy Attachment
+description: >
+  Detects attachment of high-privilege AWS managed policies (AdministratorAccess, IAMFullAccess,
+  PowerUserAccess) or inline IAM policies granting wildcard actions.
+severity: critical
+enabled: true
+log_sources:
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Privilege Escalation
+  technique_id: T1098.003
+  technique_name: "Account Manipulation: Additional Cloud Roles"
+rule_type: event_match
+group_by: actor_email
+match:
+  status: SUCCESS
+any_of:
+  - activity_name:
+      in:
+        - AttachUserPolicy
+        - AttachRolePolicy
+        - AttachGroupPolicy
+    raw_event.requestParameters.policyArn:
+      contains:
+        - AdministratorAccess
+        - IAMFullAccess
+        - PowerUserAccess
+  - activity_name:
+      in:
+        - PutUserPolicy
+        - PutRolePolicy
+    raw_event.requestParameters.policyDocument:
+      regex: "\"Action\"\\s*:\\s*\"\\*\""
+false_positives:
+  - Authorized Terraform or IaC deployment pipelines provisioning new administrative roles
+triage_runbook:
+  - Confirm whether the IAM change corresponds to an approved change ticket or IaC PR
+  - Inspect the target principal and all resources reachable through the newly attached policy
+  - Detach the policy and quarantine the initiating principal if unauthorized
+recommended_actions:
+  - attach_iam_deny_all
+  - revoke_role_sessions

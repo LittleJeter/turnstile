@@ -1,0 +1,26 @@
+rule_id: ITDR-005
+cases:
+  - name: stop_cloudtrail_logging_triggers
+    should_trigger: true
+    events:
+      - eventID: t5-1
+        eventTime: "2026-11-01T11:03:00Z"
+        eventSource: cloudtrail.amazonaws.com
+        eventName: StopLogging
+        sourceIPAddress: 45.155.205.91
+        userIdentity:
+          type: IAMUser
+          arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io
+        requestParameters:
+          name: org-master-trail
+  - name: describe_trails_readonly_benign
+    should_trigger: false
+    events:
+      - eventID: t5-b1
+        eventTime: "2026-11-01T11:03:00Z"
+        eventSource: cloudtrail.amazonaws.com
+        eventName: DescribeTrails
+        sourceIPAddress: 198.51.100.25
+        userIdentity:
+          type: IAMUser
+          arn: arn:aws:iam::123456789012:user/david.kim@acme.io

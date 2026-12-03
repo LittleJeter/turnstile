@@ -1,0 +1,38 @@
+id: ITDR-001
+name: Okta MFA Fatigue (Push Bombing) Followed by Approval
+description: >
+  Detects repeated Okta MFA push rejections followed by an MFA approval within 10 minutes,
+  strongly indicating an adversary with stolen credentials attempting MFA fatigue.
+severity: high
+enabled: true
+log_sources:
+  - okta
+mitre_attack:
+  tactic: Credential Access
+  technique_id: T1621
+  technique_name: Multi-Factor Authentication Request Generation
+rule_type: sequence
+window_minutes: 10
+group_by: actor_email
+steps:
+  - name: repeated_mfa_denials
+    min_count: 4
+    match:
+      source_type: okta
+      activity_name: user.authentication.auth_via_mfa
+      status: FAILURE
+  - name: subsequent_mfa_approval
+    min_count: 1
+    match:
+      source_type: okta
+      activity_name: user.authentication.auth_via_mfa
+      status: SUCCESS
+false_positives:
+  - User repeatedly mistapping deny on mobile push notifications before approving a legitimate login
+triage_runbook:
+  - Verify out-of-band with the user whether they initiated the login
+  - Compare source IP, ASN, and geolocation of the approving session against baseline logins
+  - Check for subsequent Okta MFA enrollment/reset or AWS SAML federation events
+recommended_actions:
+  - revoke_okta_sessions
+  - revoke_role_sessions

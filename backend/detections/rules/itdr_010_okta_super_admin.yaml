@@ -1,0 +1,30 @@
+id: ITDR-010
+name: Suspicious Okta Super-Admin Privilege Grant
+description: >
+  Detects assignment of Okta SUPER_ADMIN or ORG_ADMIN administrative privileges, which grant
+  unrestricted control over SSO federation, MFA policies, and downstream cloud applications.
+severity: critical
+enabled: true
+log_sources:
+  - okta
+mitre_attack:
+  tactic: Privilege Escalation
+  technique_id: T1098.003
+  technique_name: "Account Manipulation: Additional Cloud Roles"
+rule_type: event_match
+group_by: actor_email
+match:
+  activity_name: user.account.privilege.grant
+  status: SUCCESS
+  raw_event.debugContext.debugData.privilegeGranted:
+    in:
+      - SUPER_ADMIN
+      - ORG_ADMIN
+false_positives:
+  - Planned onboarding of a new Identity & Access Management administrator with change approval
+triage_runbook:
+  - Verify the target user and approving change ticket for the Okta privilege elevation
+  - Audit all actions taken by both the grantor and grantee since the privilege grant
+  - Revoke the admin role and terminate active Okta sessions if unauthorized
+recommended_actions:
+  - revoke_okta_sessions

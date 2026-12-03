@@ -1,0 +1,28 @@
+id: ITDR-004
+name: Cross-User or Anomalous IAM Access Key Creation
+description: >
+  Detects AWS IAM CreateAccessKey calls creating long-lived credentials for another IAM user
+  or executed from an assumed federated role / root principal to establish cloud persistence.
+severity: high
+enabled: true
+log_sources:
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Persistence
+  technique_id: T1098.001
+  technique_name: "Account Manipulation: Additional Cloud Credentials"
+rule_type: event_match
+group_by: actor_email
+match:
+  activity_name: CreateAccessKey
+  status: SUCCESS
+  _cross_user_target: true
+false_positives:
+  - Automated IAM key rotation jobs managed by an approved security automation role
+triage_runbook:
+  - Identify the newly created AccessKeyId in responseElements and check if it has been used
+  - Verify whether the target user (e.g., service account) requires static IAM keys
+  - Deactivate the newly minted key and review the actor's recent session activity
+recommended_actions:
+  - disable_iam_access_keys
+  - revoke_role_sessions

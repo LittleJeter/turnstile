@@ -1,0 +1,46 @@
+id: ITDR-007
+name: Cross-Source Identity Takeover (Okta MFA Reset → AWS Role Assumption)
+description: >
+  Correlates an Okta MFA factor reset or deactivation with a subsequent AWS STS role
+  assumption by the same user within 30 minutes, indicating full cross-platform takeover.
+severity: critical
+enabled: true
+log_sources:
+  - okta
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Lateral Movement
+  technique_id: T1550.001
+  technique_name: "Use Alternate Authentication Material: Application Access Token"
+rule_type: sequence
+window_minutes: 30
+group_by: actor_email
+steps:
+  - name: okta_mfa_reset
+    min_count: 1
+    match:
+      source_type: okta
+      activity_name:
+        in:
+          - user.mfa.factor.reset_all
+          - user.mfa.factor.deactivate
+      status: SUCCESS
+  - name: aws_sts_assume_role
+    min_count: 1
+    match:
+      source_type: aws_cloudtrail
+      activity_name:
+        in:
+          - AssumeRoleWithSAML
+          - AssumeRole
+          - AssumeRoleWithWebIdentity
+      status: SUCCESS
+false_positives:
+  - Helpdesk-assisted phone replacement immediately followed by the user logging into AWS
+triage_runbook:
+  - Confirm whether a helpdesk ticket exists for the MFA factor reset
+  - Compare source IPs between the Okta reset event and the AWS AssumeRoleWithSAML call
+  - Immediately revoke both Okta sessions and assumed AWS STS role sessions
+recommended_actions:
+  - revoke_okta_sessions
+  - revoke_role_sessions

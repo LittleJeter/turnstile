@@ -1,0 +1,29 @@
+rule_id: ITDR-004
+cases:
+  - name: assumed_role_creating_key_for_service_user_triggers
+    should_trigger: true
+    events:
+      - eventID: t4-1
+        eventTime: "2026-11-01T10:24:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: CreateAccessKey
+        sourceIPAddress: 185.220.101.42
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/PlatformDeployRole/alice.chen@acme.io
+        requestParameters:
+          userName: svc-backup
+  - name: iam_user_rotating_own_access_key_benign
+    should_trigger: false
+    events:
+      - eventID: t4-b1
+        eventTime: "2026-11-01T10:24:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: CreateAccessKey
+        sourceIPAddress: 198.51.100.25
+        userIdentity:
+          type: IAMUser
+          arn: arn:aws:iam::123456789012:user/david.kim@acme.io
+          userName: david.kim@acme.io
+        requestParameters:
+          userName: david.kim@acme.io

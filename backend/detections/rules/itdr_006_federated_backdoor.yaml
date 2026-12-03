@@ -1,0 +1,34 @@
+id: ITDR-006
+name: Federated Identity Backdoor or Wildcard Role Trust Policy
+description: >
+  Detects creation of unauthorized OIDC/SAML identity providers or modification of IAM role
+  trust policies allowing wildcard AWS principals to assume privileged roles.
+severity: critical
+enabled: true
+log_sources:
+  - aws_cloudtrail
+mitre_attack:
+  tactic: Persistence
+  technique_id: T1484.002
+  technique_name: "Domain or Tenant Policy Modification: Trust Modification"
+rule_type: event_match
+group_by: actor_email
+match:
+  status: SUCCESS
+any_of:
+  - activity_name:
+      in:
+        - CreateOpenIDConnectProvider
+        - CreateSAMLProvider
+  - activity_name: UpdateAssumeRolePolicy
+    raw_event.requestParameters.policyDocument:
+      regex: "\"AWS\"\\s*:\\s*\"\\*\""
+false_positives:
+  - Approved SSO or GitHub Actions OIDC onboarding performed by Identity Engineering
+triage_runbook:
+  - Inspect the OIDC provider URL or modified role trust policy document for untrusted principals
+  - Search CloudTrail for AssumeRoleWithWebIdentity or AssumeRole calls referencing the new trust
+  - Delete rogue identity providers and restore the role trust policy from version control
+recommended_actions:
+  - revoke_role_sessions
+  - attach_iam_deny_all

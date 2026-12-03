@@ -1,0 +1,30 @@
+rule_id: ITDR-003
+cases:
+  - name: attach_administrator_access_triggers
+    should_trigger: true
+    events:
+      - eventID: t3-1
+        eventTime: "2026-11-01T10:25:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: AttachUserPolicy
+        sourceIPAddress: 185.220.101.42
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/PlatformDeployRole/alice.chen@acme.io
+        requestParameters:
+          userName: svc-backup
+          policyArn: arn:aws:iam::aws:policy/AdministratorAccess
+  - name: attach_readonly_policy_benign
+    should_trigger: false
+    events:
+      - eventID: t3-b1
+        eventTime: "2026-11-01T10:25:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: AttachUserPolicy
+        sourceIPAddress: 198.51.100.25
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/PlatformDeployRole/david.kim@acme.io
+        requestParameters:
+          userName: audit-bot
+          policyArn: arn:aws:iam::aws:policy/ReadOnlyAccess

@@ -1,0 +1,50 @@
+rule_id: ITDR-008
+cases:
+  - name: rapid_secrets_and_iam_enum_burst_triggers
+    should_trigger: true
+    events:
+      - eventID: t8-1
+        eventTime: "2026-11-01T11:00:00Z"
+        eventSource: sts.amazonaws.com
+        eventName: GetCallerIdentity
+        sourceIPAddress: 45.155.205.91
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io }
+      - eventID: t8-2
+        eventTime: "2026-11-01T11:00:15Z"
+        eventSource: iam.amazonaws.com
+        eventName: ListUsers
+        sourceIPAddress: 45.155.205.91
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io }
+      - eventID: t8-3
+        eventTime: "2026-11-01T11:00:30Z"
+        eventSource: iam.amazonaws.com
+        eventName: ListRoles
+        sourceIPAddress: 45.155.205.91
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io }
+      - eventID: t8-4
+        eventTime: "2026-11-01T11:00:45Z"
+        eventSource: secretsmanager.amazonaws.com
+        eventName: ListSecrets
+        sourceIPAddress: 45.155.205.91
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io }
+      - eventID: t8-5
+        eventTime: "2026-11-01T11:01:00Z"
+        eventSource: secretsmanager.amazonaws.com
+        eventName: GetSecretValue
+        sourceIPAddress: 45.155.205.91
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/marcus.reed@acme.io }
+  - name: two_routine_calls_benign
+    should_trigger: false
+    events:
+      - eventID: t8-b1
+        eventTime: "2026-11-01T11:00:00Z"
+        eventSource: sts.amazonaws.com
+        eventName: GetCallerIdentity
+        sourceIPAddress: 198.51.100.25
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/david.kim@acme.io }
+      - eventID: t8-b2
+        eventTime: "2026-11-01T11:01:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: ListRoles
+        sourceIPAddress: 198.51.100.25
+        userIdentity: { type: IAMUser, arn: arn:aws:iam::123456789012:user/david.kim@acme.io }

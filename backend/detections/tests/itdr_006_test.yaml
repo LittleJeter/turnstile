@@ -1,0 +1,30 @@
+rule_id: ITDR-006
+cases:
+  - name: wildcard_assume_role_policy_triggers
+    should_trigger: true
+    events:
+      - eventID: t6-1
+        eventTime: "2026-11-01T12:07:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: UpdateAssumeRolePolicy
+        sourceIPAddress: 91.240.118.172
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/SecurityAdminRole/priya.nair@acme.io
+        requestParameters:
+          roleName: ProductionDataLakeAdmin
+          policyDocument: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"*"},"Action":"sts:AssumeRole"}]}'
+  - name: scoped_account_trust_policy_benign
+    should_trigger: false
+    events:
+      - eventID: t6-b1
+        eventTime: "2026-11-01T12:07:00Z"
+        eventSource: iam.amazonaws.com
+        eventName: UpdateAssumeRolePolicy
+        sourceIPAddress: 198.51.100.25
+        userIdentity:
+          type: AssumedRole
+          arn: arn:aws:sts::123456789012:assumed-role/SecurityAdminRole/priya.nair@acme.io
+        requestParameters:
+          roleName: InternalAppRole
+          policyDocument: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Action":"sts:AssumeRole"}]}'
