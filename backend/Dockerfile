@@ -5,15 +5,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN useradd --create-home --uid 10001 aegis
+RUN useradd --create-home --uid 10001 turnstile
 
 COPY pyproject.toml ./
 COPY app ./app
 COPY detections ./detections
 
-RUN pip install --no-cache-dir . && chown -R aegis:aegis /app
+RUN pip install --no-cache-dir . && chown -R turnstile:turnstile /app
 
-USER aegis
+USER turnstile
 
 EXPOSE 8000
 

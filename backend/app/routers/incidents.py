@@ -139,13 +139,18 @@ def export_incident_report(
     if format == "json":
         return IncidentDetailOut.model_validate(detail).model_dump(mode="json")
 
+    exposure_str = (
+        f"{detail['max_blast_radius']}/100 ({detail['blast_radius']['tier'].upper()})"
+        if detail["max_blast_radius"] is not None
+        else "UNKNOWN (Unmapped Principal)"
+    )
     lines = [
-        f"# AegisID Incident Report #{detail['id']}: {detail['title']}",
+        f"# Turnstile Incident Report #{detail['id']}: {detail['title']}",
         "",
         f"- **Severity:** {detail['severity'].upper()}",
         f"- **Status:** {detail['status']}",
         f"- **Actor:** {detail['actor_display']} (`{detail['actor_id']}`)",
-        f"- **Max Blast Radius:** {detail['max_blast_radius']}/100 ({detail['blast_radius']['tier'].upper()})",
+        f"- **Max Exposure:** {exposure_str}",
         f"- **MITRE ATT&CK Tactics:** {', '.join(detail['mitre_tactics'])}",
         f"- **MITRE ATT&CK Techniques:** {', '.join(detail['mitre_techniques'])}",
         f"- **Timeframe:** {detail['first_seen'].isoformat()} → {detail['last_seen'].isoformat()}",

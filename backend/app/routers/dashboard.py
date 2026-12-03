@@ -12,6 +12,36 @@ from app.services.blast_radius import compute_blast_radius
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
+STRUCTURAL_BLIND_SPOTS = [
+    {
+        "area": "S3 & DynamoDB Data-Plane Events",
+        "detail": "Management-plane CloudTrail logs do not capture bulk GetObject/Query exfiltration unless Data Events are explicitly enabled.",
+    },
+    {
+        "area": "Microsoft Entra ID & GCP Audit Logs",
+        "detail": "Not ingested in this workspace; identity federation paths terminating outside Okta and AWS are out of visibility.",
+    },
+    {
+        "area": "Workload & Host Runtime Telemetry",
+        "detail": "Post-exploitation inside EC2/EKS containers after role assumption requires runtime/EDR telemetry beyond control-plane logs.",
+    },
+]
+
+ARCHITECTURAL_INVARIANTS = [
+    {
+        "name": "Deterministic Detection Core",
+        "detail": "Every rule, geo-velocity check, and BFS exposure score runs deterministically with zero LLM dependency.",
+    },
+    {
+        "name": "Unmapped Identity = Unknown Exposure",
+        "detail": "Principals absent from the IAM graph render as Unknown rather than receiving a fabricated low numeric score.",
+    },
+    {
+        "name": "Analyst-Only Resolution & Dry-Run Boundary",
+        "detail": "Simulated playbooks contain incidents and log onto alerts, but never execute host shell commands or mark an incident Resolved.",
+    },
+]
+
 
 @router.get("/summary")
 def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
@@ -40,7 +70,6 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
     ).all()
     ocsf_counts = {name: cnt for name, cnt in ocsf_rows}
 
-    # MITRE ATT&CK Cloud coverage matrix
     rules = load_rules()
     disabled_ids = {
         rs.rule_id
@@ -49,7 +78,16 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
     alert_hits_by_rule = Counter(a.rule_id for a in alerts)
 
     mitre_by_tactic: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    disabled_rules_blind_spots: list[dict[str, str]] = []
     for r in rules:
+        is_enabled = r.enabled and r.id not in disabled_ids
+        if not is_enabled:
+            disabled_rules_blind_spots.append(
+                {
+                    "area": f"Rule Disabled: {r.id} ({r.mitre_attack.technique_id})",
+                    "detail": f"{r.name} is currently turned off; matching telemetry will not generate detections.",
+                }
+            )
         mitre_by_tactic[r.mitre_attack.tactic].append(
             {
                 "rule_id": r.id,
@@ -57,7 +95,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "technique_id": r.mitre_attack.technique_id,
                 "technique_name": r.mitre_attack.technique_name,
                 "severity": r.severity,
-                "enabled": r.enabled and r.id not in disabled_ids,
+                "enabled": is_enabled,
                 "alert_hits": alert_hits_by_rule.get(r.id, 0),
                 "log_sources": r.log_sources,
             }
@@ -81,7 +119,6 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
         if t not in tactic_order:
             ordered_mitre.append({"tactic": t, "techniques": items})
 
-    # Top at-risk user identities
     users = db.scalars(select(IdentityNode).where(IdentityNode.node_type == "user")).all()
     alerts_by_actor = Counter(a.actor_id for a in alerts)
     top_identities = []
@@ -102,10 +139,15 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "is_quarantined": u.is_suspended or u.quarantine_policy_attached,
             }
         )
-    top_identities.sort(key=lambda x: (x["alert_count"], x["blast_radius_score"]), reverse=True)
+    top_identities.sort(
+        key=lambda x: (x["alert_count"], x["blast_radius_score"] or -1), reverse=True
+    )
 
     active_rules = sum(1 for r in rules if r.enabled and r.id not in disabled_ids)
-    high_risk_identities = sum(1 for u in top_identities if u["blast_radius_score"] >= 70)
+    high_risk_identities = sum(
+        1 for u in top_identities if (u["blast_radius_score"] or 0) >= 70
+    )
+    unmapped_alerts = sum(1 for a in alerts if a.blast_radius_score is None)
 
     return {
         "kpis": {
@@ -118,6 +160,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
             "active_rules": active_rules,
             "total_rules": len(rules),
             "high_risk_identities": high_risk_identities,
+            "unmapped_alerts": unmapped_alerts,
             "playbooks_executed": playbooks_count,
         },
         "alert_severity_breakdown": {
@@ -136,4 +179,6 @@ def get_dashboard_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
         "ocsf_class_breakdown": ocsf_counts,
         "mitre_coverage": ordered_mitre,
         "top_identities": top_identities[:6],
+        "blind_spots": [*disabled_rules_blind_spots, *STRUCTURAL_BLIND_SPOTS],
+        "invariants": ARCHITECTURAL_INVARIANTS,
     }

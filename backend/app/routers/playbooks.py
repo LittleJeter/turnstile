@@ -27,6 +27,7 @@ def run_containment_playbook(
             action_type=payload.action_type,
             actor_id=payload.actor_id,
             incident_id=payload.incident_id,
+            alert_id=payload.alert_id,
             executed_by=payload.executed_by,
         )
     except ValueError as exc:

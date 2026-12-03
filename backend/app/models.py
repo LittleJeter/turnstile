@@ -1,3 +1,4 @@
+# Turnstile SQLAlchemy 2.0 ORM Models
 from datetime import UTC, datetime
 
 from sqlalchemy import (
@@ -66,7 +67,7 @@ class Incident(Base):
     actor_display: Mapped[str] = mapped_column(String(256))
     mitre_tactics: Mapped[list] = mapped_column(JSON, default=list)
     mitre_techniques: Mapped[list] = mapped_column(JSON, default=list)
-    max_blast_radius: Mapped[int] = mapped_column(Integer, default=0)
+    max_blast_radius: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     alert_count: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[list] = mapped_column(JSON, default=list)
@@ -107,8 +108,8 @@ class Alert(Base):
     recommended_actions: Mapped[list] = mapped_column(JSON, default=list)
     actions_taken: Mapped[list] = mapped_column(JSON, default=list)
 
-    blast_radius_score: Mapped[int] = mapped_column(Integer, default=0)
-    blast_radius_tier: Mapped[str] = mapped_column(String(16), default="low")
+    blast_radius_score: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    blast_radius_tier: Mapped[str] = mapped_column(String(16), default="unknown")
     blast_radius_details: Mapped[dict] = mapped_column(JSON, default=dict)
 
     event_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

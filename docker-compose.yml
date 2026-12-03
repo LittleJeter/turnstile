@@ -2,34 +2,34 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: aegisid
-      POSTGRES_PASSWORD: aegisid_dev_password
-      POSTGRES_DB: aegisid
+      POSTGRES_USER: turnstile
+      POSTGRES_PASSWORD: turnstile_dev_password
+      POSTGRES_DB: turnstile
     volumes:
-      - aegisid_pgdata:/var/lib/postgresql/data
+      - turnstile_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aegisid -d aegisid"]
+      test: ["CMD-SHELL", "pg_isready -U turnstile -d turnstile"]
       interval: 5s
       timeout: 3s
       retries: 10
     networks:
-      - aegisid-net
+      - turnstile-net
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      AEGISID_DATABASE_URL: postgresql+psycopg://aegisid:aegisid_dev_password@db:5432/aegisid
-      AEGISID_SEED_ON_STARTUP: "true"
-      AEGISID_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173
+      TURNSTILE_DATABASE_URL: postgresql+psycopg://turnstile:turnstile_dev_password@db:5432/turnstile
+      TURNSTILE_SEED_ON_STARTUP: "true"
+      TURNSTILE_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     networks:
-      - aegisid-net
+      - turnstile-net
 
   frontend:
     build:
@@ -40,11 +40,11 @@ services:
     ports:
       - "127.0.0.1:3000:80"
     networks:
-      - aegisid-net
+      - turnstile-net
 
 volumes:
-  aegisid_pgdata:
+  turnstile_pgdata:
 
 networks:
-  aegisid-net:
+  turnstile-net:
     driver: bridge

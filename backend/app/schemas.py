@@ -47,7 +47,7 @@ class AlertOut(BaseModel):
     evidence: dict[str, Any]
     recommended_actions: list[str]
     actions_taken: list[dict[str, Any]] = Field(default_factory=list)
-    blast_radius_score: int
+    blast_radius_score: int | None = None
     blast_radius_tier: str
     blast_radius_details: dict[str, Any]
     event_time: datetime
@@ -82,7 +82,7 @@ class IncidentSummaryOut(BaseModel):
     actor_display: str
     mitre_tactics: list[str]
     mitre_techniques: list[str]
-    max_blast_radius: int
+    max_blast_radius: int | None = None
     alert_count: int
     summary: str
     first_seen: datetime
@@ -114,7 +114,8 @@ class IdentityNodeOut(BaseModel):
 class BlastRadiusOut(BaseModel):
     actor_id: str
     resolved_node_id: str | None = None
-    score: int
+    is_known_identity: bool = True
+    score: int | None = None
     tier: str
     reachable_crown_jewels: list[dict[str, Any]]
     paths: list[list[dict[str, Any]]]
@@ -141,9 +142,10 @@ class IncidentUpdateIn(BaseModel):
 
 class PlaybookExecuteIn(BaseModel):
     incident_id: int | None = None
+    alert_id: int | None = None
     actor_id: str
     action_type: str = Field(
-        pattern="^(revoke_okta_sessions|attach_iam_deny_all|disable_iam_access_keys|revoke_role_sessions)$"
+        pattern="^(revoke_okta_sessions|attach_iam_deny_all|disable_iam_access_keys|revoke_role_sessions|restore_identity_access)$"
     )
     executed_by: str = "soc-analyst"
 

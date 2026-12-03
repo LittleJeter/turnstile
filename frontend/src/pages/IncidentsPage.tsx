@@ -128,8 +128,14 @@ export function IncidentsPage({ incidents, onSelectIncident }: IncidentsPageProp
                 <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexShrink: 0 }}>
                   <div style={{ textAlign: 'end' }}>
                     <div className="tabular" style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                      {inc.max_blast_radius}
-                      <span style={{ color: 'var(--text-tertiary)', fontWeight: 400 }}>/100</span>
+                      {inc.max_blast_radius !== null ? (
+                        <>
+                          {inc.max_blast_radius}
+                          <span style={{ color: 'var(--text-tertiary)', fontWeight: 400 }}>/100</span>
+                        </>
+                      ) : (
+                        <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Unknown</span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
                       {new Date(inc.last_seen).toLocaleTimeString([], {

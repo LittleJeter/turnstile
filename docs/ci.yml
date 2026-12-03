@@ -1,4 +1,4 @@
-name: AegisID CI — Detection-as-Code, Backend & Frontend
+name: Turnstile CI — Detection-as-Code, Backend & Frontend
 
 on:
   push:
@@ -63,5 +63,5 @@ jobs:
     needs: [detection-as-code, backend-tests, frontend-build]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet
+      - run: docker compose config -q
       - run: docker compose build

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.engine.evaluator import evaluate_rule
 from app.engine.loader import get_rule_by_id, load_rules
+from app.engine.transpiler import transpile_rule
 from app.ingestion.normalizer import normalize_raw_event
 from app.models import Alert, RuleState
 from app.schemas import RuleTestIn, RuleToggleIn
@@ -40,6 +41,7 @@ def list_rules(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
                 "recommended_actions": r.recommended_actions,
                 "source_file": r.source_file,
                 "raw_yaml": r.raw_yaml,
+                "transpiled_queries": transpile_rule(r),
                 "alert_hits": hits.get(r.id, 0),
             }
         )

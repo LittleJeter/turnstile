@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Play, X, AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, Play, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { DetectionRuleItem } from '../types/itdr';
 import { SeverityBadge, SourceBadge } from '../components/SeverityBadge';
 
 interface RulesPageProps {
   rules: DetectionRuleItem[];
+  focusedRuleId?: string | null;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
 }
+
+type CodeFormat = 'yaml' | 'sigma' | 'sql' | 'spl';
 
 const SAMPLE_TEST_EVENTS: Record<string, Record<string, unknown>[]> = {
   'ITDR-009': [
@@ -38,8 +41,9 @@ const SAMPLE_TEST_EVENTS: Record<string, Record<string, unknown>[]> = {
   ],
 };
 
-export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
+export function RulesPage({ rules, focusedRuleId, onRefresh, onNotify }: RulesPageProps) {
   const [selectedRule, setSelectedRule] = useState<DetectionRuleItem | null>(null);
+  const [codeFormat, setCodeFormat] = useState<CodeFormat>('yaml');
   const [testingRule, setTestingRule] = useState<DetectionRuleItem | null>(null);
   const [testJson, setTestJson] = useState('');
   const [testResult, setTestResult] = useState<{
@@ -51,13 +55,20 @@ export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
+    if (focusedRuleId) {
+      const target = rules.find((r) => r.id === focusedRuleId);
+      if (target) {
+        setSelectedRule(target);
+        return;
+      }
+    }
     if (!selectedRule && rules.length > 0) {
       setSelectedRule(rules[0]);
     } else if (selectedRule) {
       const updated = rules.find((r) => r.id === selectedRule.id);
       if (updated) setSelectedRule(updated);
     }
-  }, [rules, selectedRule]);
+  }, [rules, focusedRuleId, selectedRule]);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -113,13 +124,23 @@ export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
     }
   };
 
+  const getDisplayedCode = (rule: DetectionRuleItem): string => {
+    if (codeFormat === 'yaml') return rule.raw_yaml;
+    return rule.transpiled_queries?.[codeFormat] ?? rule.raw_yaml;
+  };
+
+  const copyCode = async (rule: DetectionRuleItem) => {
+    await navigator.clipboard.writeText(getDisplayedCode(rule));
+    onNotify(`Copied ${codeFormat.toUpperCase()} rule query`);
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1>Detection Rules</h1>
           <p className="page-subtitle">
-            Declarative YAML detections continuously verified in CI
+            Declarative YAML detections continuously verified in CI, exportable across SIEM dialects
           </p>
         </div>
       </div>
@@ -154,7 +175,13 @@ export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
                       </span>
                       <SeverityBadge severity={rule.severity} />
                       {rule.alert_hits > 0 && (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--sev-critical)', fontWeight: 500 }}>
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            color: 'var(--sev-critical)',
+                            fontWeight: 500,
+                          }}
+                        >
                           {rule.alert_hits} active
                         </span>
                       )}
@@ -201,7 +228,10 @@ export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }} className="mono">
+                  <div
+                    style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}
+                    className="mono"
+                  >
                     {selectedRule.id} · {selectedRule.source_file}
                   </div>
                   <h2 style={{ margin: '4px 0 0', fontSize: '1.12rem', fontWeight: 600 }}>
@@ -251,17 +281,66 @@ export function RulesPage({ rules, onRefresh, onNotify }: RulesPageProps) {
               </div>
 
               <div>
-                <div style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: 6 }}>
-                  YAML Definition
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div className="segmented" role="group" aria-label="Rule query dialect">
+                    {(
+                      [
+                        ['yaml', 'YAML'],
+                        ['sigma', 'Sigma'],
+                        ['sql', 'SQL'],
+                        ['spl', 'Splunk SPL'],
+                      ] as const
+                    ).map(([fmt, label]) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        className="segment-btn"
+                        aria-pressed={codeFormat === fmt}
+                        onClick={() => setCodeFormat(fmt)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void copyCode(selectedRule)}
+                  >
+                    <Copy size={13} /> Copy
+                  </button>
                 </div>
-                <pre className="code-block" style={{ maxBlockSize: 340 }}>
-                  {selectedRule.raw_yaml}
+
+                {codeFormat !== 'yaml' && (
+                  <div
+                    style={{
+                      fontSize: '0.74rem',
+                      color: 'var(--text-tertiary)',
+                      marginBottom: 6,
+                    }}
+                  >
+                    Starting-point query — verify field names against your SIEM schema before
+                    deploying.
+                  </div>
+                )}
+
+                <pre className="code-block" style={{ maxBlockSize: 330 }}>
+                  {getDisplayedCode(selectedRule)}
                 </pre>
               </div>
             </div>
           ) : (
             <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-              Select a rule to view its YAML definition and analyst runbook.
+              Select a rule to view its YAML definition and SIEM exports.
             </div>
           )}
         </div>

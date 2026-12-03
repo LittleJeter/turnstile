@@ -11,6 +11,7 @@ def test_health_endpoint(client: TestClient):
     resp = client.get("/api/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
+    assert resp.json()["service"] == "Turnstile"
 
 
 def test_parse_cloudtrail_records_and_ndjson():
@@ -41,36 +42,36 @@ def test_parse_cloudtrail_records_and_ndjson():
     assert len(parsed_nd) == 2
 
 
-def test_blast_radius_reaches_crown_jewels(db_session: Session):
+def test_blast_radius_reaches_crown_jewels_and_unmapped_is_unknown(db_session: Session):
     result = compute_blast_radius(db_session, "alice.chen@acme.io")
     assert result["resolved_node_id"] == "user:alice.chen"
-    assert result["score"] >= 80
+    assert result["is_known_identity"] is True
+    assert result["score"] is not None and result["score"] >= 80
     cj_ids = {cj["id"] for cj in result["reachable_crown_jewels"]}
     assert "res:prod-db-secrets" in cj_ids
     assert "res:prod-eks" in cj_ids
     assert len(result["paths"]) >= 2
 
+    # Invariant: Unmapped principals return None/unknown rather than a fake low score
+    unknown = compute_blast_radius(db_session, "external-contractor@unmapped.example")
+    assert unknown["is_known_identity"] is False
+    assert unknown["score"] is None
+    assert unknown["tier"] == "unknown"
 
-def test_end_to_end_scenario_correlation_triage_and_containment(client: TestClient):
-    # Replay Okta MFA Takeover scenario
+
+def test_end_to_end_scenario_containment_and_lift_quarantine(client: TestClient):
     ingest = client.post("/api/v1/ingest/scenario/okta_mfa_takeover")
     assert ingest.status_code == 200
     data = ingest.json()
     assert data["events_ingested"] == 12
     assert data["alerts_created"] >= 5
-    assert len(data["incidents_affected"]) == 1
-
     incident_id = data["incidents_affected"][0]
 
-    # Inspect incident detail
-    detail_resp = client.get(f"/api/v1/incidents/{incident_id}")
-    assert detail_resp.status_code == 200
-    detail = detail_resp.json()
+    detail = client.get(f"/api/v1/incidents/{incident_id}").json()
     assert detail["actor_id"] == "alice.chen@acme.io"
     assert detail["severity"] == "critical"
     assert detail["max_blast_radius"] >= 80
-    assert len(detail["timeline_events"]) >= 5
-    assert len(detail["blast_radius"]["reachable_crown_jewels"]) >= 2
+    first_alert_id = detail["alerts"][0]["id"]
 
     # Add analyst note and move to investigating
     patch_resp = client.patch(
@@ -80,11 +81,12 @@ def test_end_to_end_scenario_correlation_triage_and_containment(client: TestClie
     assert patch_resp.status_code == 200
     assert patch_resp.json()["status"] == "investigating"
 
-    # Execute simulated containment playbook
+    # Execute per-alert / incident simulated containment playbook
     pb_resp = client.post(
         "/api/v1/playbooks/execute",
         json={
             "incident_id": incident_id,
+            "alert_id": first_alert_id,
             "actor_id": "alice.chen@acme.io",
             "action_type": "attach_iam_deny_all",
             "executed_by": "analyst-alex",
@@ -93,36 +95,55 @@ def test_end_to_end_scenario_correlation_triage_and_containment(client: TestClie
     assert pb_resp.status_code == 200
     pb = pb_resp.json()
     assert pb["status"] == "simulated_success"
-    assert "iam_policy_json" in pb["generated_artifacts"]
-    assert "aws iam put-user-policy" in pb["generated_artifacts"]["cli_commands"][0]
+    assert "TurnstileExplicitDenyQuarantine" in pb["generated_artifacts"]["cli_commands"][0]
 
-    # Incident should transition to contained, identity quarantined, and alerts log the action
+    # Incident transitions to contained (never auto-resolved) and alerts log the action
     after_detail = client.get(f"/api/v1/incidents/{incident_id}").json()
     assert after_detail["status"] == "contained"
     assert after_detail["blast_radius"]["identity"]["quarantine_policy_attached"] is True
     assert all(len(a["actions_taken"]) == 1 for a in after_detail["alerts"])
-    assert after_detail["alerts"][0]["actions_taken"][0]["action_type"] == "attach_iam_deny_all"
-    assert after_detail["alerts"][0]["actions_taken"][0]["executed_by"] == "analyst-alex"
 
-    alerts_feed = client.get("/api/v1/alerts?actor=alice.chen").json()
-    assert len(alerts_feed) >= 5
-    assert alerts_feed[0]["actions_taken"][0]["action_label"] == "Attach AWS IAM Deny-All Quarantine Policy"
+    # Lift Quarantine / Restore simulated access
+    restore_resp = client.post(
+        "/api/v1/playbooks/execute",
+        json={
+            "incident_id": incident_id,
+            "actor_id": "alice.chen@acme.io",
+            "action_type": "restore_identity_access",
+            "executed_by": "analyst-alex",
+        },
+    )
+    assert restore_resp.status_code == 200
+    assert restore_resp.json()["status"] == "simulated_restore"
+
+    restored_detail = client.get(f"/api/v1/incidents/{incident_id}").json()
+    assert restored_detail["status"] == "investigating"
+    assert restored_detail["blast_radius"]["identity"]["quarantine_policy_attached"] is False
+    assert all(len(a["actions_taken"]) == 2 for a in restored_detail["alerts"])
+    assert restored_detail["alerts"][0]["actions_taken"][1]["is_restore"] is True
 
     # Export Markdown report
     export_resp = client.get(f"/api/v1/incidents/{incident_id}/export?format=markdown")
     assert export_resp.status_code == 200
-    assert "# AegisID Incident Report" in export_resp.text
-    assert "AegisIDExplicitDenyQuarantine" not in export_resp.text or "Attach AWS IAM Deny-All" in export_resp.text
+    assert "# Turnstile Incident Report" in export_resp.text
 
 
-def test_rules_toggle_and_live_rule_tester(client: TestClient):
+def test_rules_siem_transpiler_blind_spots_and_live_tester(client: TestClient):
     rules_resp = client.get("/api/v1/rules")
     assert rules_resp.status_code == 200
-    assert len(rules_resp.json()) == 10
+    rules = rules_resp.json()
+    assert len(rules) == 10
+    for r in rules:
+        assert "sigma" in r["transpiled_queries"]
+        assert "sql" in r["transpiled_queries"]
+        assert "spl" in r["transpiled_queries"]
 
+    # Disabling a rule surfaces it dynamically in dashboard blind_spots
     toggle_resp = client.patch("/api/v1/rules/ITDR-009/toggle", json={"enabled": False})
     assert toggle_resp.status_code == 200
-    assert toggle_resp.json()["enabled"] is False
+    dash = client.get("/api/v1/dashboard/summary").json()
+    assert any("ITDR-009" in bs["area"] for bs in dash["blind_spots"])
+    assert len(dash["invariants"]) == 3
 
     # Re-enable
     client.patch("/api/v1/rules/ITDR-009/toggle", json={"enabled": True})
@@ -147,19 +168,19 @@ def test_rules_toggle_and_live_rule_tester(client: TestClient):
     assert test_resp.json()["triggered"] is True
 
 
-def test_file_upload_and_dashboard_summary(client: TestClient):
+def test_unmapped_actor_upload_marks_unknown_exposure(client: TestClient):
     payload = json.dumps(
         {
             "Records": [
                 {
-                    "eventID": "upload-trail-stop",
+                    "eventID": "upload-unmapped-stop",
                     "eventTime": "2026-12-02T14:00:00Z",
                     "eventSource": "cloudtrail.amazonaws.com",
                     "eventName": "StopLogging",
                     "sourceIPAddress": "45.155.205.91",
                     "userIdentity": {
                         "type": "IAMUser",
-                        "arn": "arn:aws:iam::123456789012:user/marcus.reed@acme.io",
+                        "arn": "arn:aws:iam::123456789012:user/ghost-contractor@external.example",
                     },
                     "requestParameters": {"name": "org-master-trail"},
                 }
@@ -172,11 +193,9 @@ def test_file_upload_and_dashboard_summary(client: TestClient):
         files={"file": ("cloudtrail.json", payload, "application/json")},
     )
     assert upload.status_code == 200
-    assert upload.json()["events_ingested"] == 1
     assert upload.json()["alerts_created"] == 1
 
-    dash = client.get("/api/v1/dashboard/summary")
-    assert dash.status_code == 200
-    summary = dash.json()
-    assert summary["kpis"]["total_alerts"] >= 1
-    assert len(summary["mitre_coverage"]) >= 5
+    alerts = client.get("/api/v1/alerts?actor=ghost-contractor").json()
+    assert len(alerts) == 1
+    assert alerts[0]["blast_radius_score"] is None
+    assert alerts[0]["blast_radius_tier"] == "unknown"

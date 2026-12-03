@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { BlastRadius, GraphNode } from '../types/itdr';
 import { SeverityBadge } from './SeverityBadge';
 
@@ -20,14 +20,57 @@ const NODE_META: Record<GraphNode['node_type'], { accent: string; label: string 
 
 export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
   const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  if (!blast.graph_nodes.length) {
+  const activeFocusId = hoveredId ?? selected?.id ?? null;
+
+  // Compute all nodes and edges that sit on any path passing through activeFocusId
+  const { highlightedNodes, highlightedEdges } = useMemo(() => {
+    const nSet = new Set<string>();
+    const eSet = new Set<number>();
+    if (!activeFocusId) return { highlightedNodes: nSet, highlightedEdges: eSet };
+
+    for (const path of blast.paths) {
+      if (path.some((p) => p.id === activeFocusId)) {
+        for (const p of path) nSet.add(p.id);
+        for (let i = 0; i + 1 < path.length; i++) {
+          const edge = blast.graph_edges.find(
+            (e) => e.source === path[i].id && e.target === path[i + 1].id,
+          );
+          if (edge) eSet.add(edge.id);
+        }
+      }
+    }
+    nSet.add(activeFocusId);
+    return { highlightedNodes: nSet, highlightedEdges: eSet };
+  }, [activeFocusId, blast.paths, blast.graph_edges]);
+
+  if (!blast.is_known_identity || !blast.graph_nodes.length) {
     return (
-      <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-        No IAM permission graph available for <code className="mono">{blast.actor_id}</code>.
+      <div
+        style={{
+          padding: '16px 18px',
+          borderRadius: 12,
+          background: 'var(--bg-window)',
+          border: '1px solid var(--border-hairline)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <SeverityBadge severity="unknown" />
+          <strong style={{ fontSize: '0.9rem' }}>Unknown Exposure</strong>
+        </div>
+        <div style={{ color: 'var(--text-secondary)', fontSize: '0.83rem' }}>
+          <code className="mono">{blast.actor_id}</code> is not indexed in the Okta or AWS IAM
+          inventory. Turnstile reports exposure as <strong>Unknown</strong> rather than assuming low
+          privilege.
+        </div>
       </div>
     );
   }
+
+  const rootQuarantined = Boolean(
+    blast.identity?.is_suspended || blast.identity?.quarantine_policy_attached,
+  );
 
   const columns = new Map<number, GraphNode[]>();
   for (const node of blast.graph_nodes) {
@@ -81,9 +124,14 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
             Exposure Score {blast.score}/100
           </span>
           <SeverityBadge severity={blast.tier} />
+          {rootQuarantined && (
+            <span className="status-pill">
+              <span className="status-dot dot-ok" /> Gate Closed (Quarantined)
+            </span>
+          )}
         </div>
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-          {blast.reachable_crown_jewels.length} sensitive resource(s) reachable
+        <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+          Hover any node to trace path · {blast.reachable_crown_jewels.length} sensitive resource(s)
         </span>
       </div>
 
@@ -112,13 +160,25 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
             const x2 = to.x;
             const y2 = to.y + nodeH / 2;
             const mx = (x1 + x2) / 2;
+            const isHighlighted = activeFocusId ? highlightedEdges.has(edge.id) : false;
+            const dimmed = activeFocusId && !isHighlighted;
+
             return (
               <path
                 key={edge.id}
                 d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
                 fill="none"
-                stroke="var(--border-hairline)"
-                strokeWidth={1.75}
+                stroke={
+                  rootQuarantined
+                    ? 'var(--ok)'
+                    : isHighlighted
+                      ? 'var(--accent)'
+                      : 'var(--border-hairline)'
+                }
+                strokeWidth={isHighlighted ? 2.4 : 1.65}
+                strokeDasharray={rootQuarantined ? '5 4' : undefined}
+                opacity={dimmed ? 0.22 : 1}
+                style={{ transition: 'opacity 140ms ease, stroke 140ms ease' }}
               />
             );
           })}
@@ -128,6 +188,8 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
             if (!pos) return null;
             const meta = NODE_META[node.node_type] ?? NODE_META.user;
             const isSelected = selected?.id === node.id;
+            const isHighlighted = activeFocusId ? highlightedNodes.has(node.id) : false;
+            const dimmed = activeFocusId && !isHighlighted;
             const dotColor = node.is_quarantined
               ? 'var(--ok)'
               : node.node_type === 'resource' && node.privilege_level !== 'crown_jewel'
@@ -138,34 +200,27 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
               <g
                 key={node.id}
                 transform={`translate(${pos.x}, ${pos.y})`}
-                onClick={() => setSelected(node)}
-                style={{ cursor: 'pointer' }}
+                onClick={() => setSelected(isSelected ? null : node)}
+                onMouseEnter={() => setHoveredId(node.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                style={{ cursor: 'pointer', transition: 'opacity 140ms ease' }}
+                opacity={dimmed ? 0.3 : 1}
               >
                 <rect
                   width={nodeW}
                   height={nodeH}
                   rx={11}
                   fill="var(--surface-primary)"
-                  stroke={isSelected ? 'var(--accent)' : 'var(--border-hairline)'}
-                  strokeWidth={isSelected ? 2 : 1}
+                  stroke={
+                    isSelected || isHighlighted ? 'var(--accent)' : 'var(--border-hairline)'
+                  }
+                  strokeWidth={isSelected || isHighlighted ? 2 : 1}
                 />
                 <circle cx={14} cy={17} r={3.5} fill={dotColor} />
-                <text
-                  x={23}
-                  y={20}
-                  fill="var(--text-secondary)"
-                  fontSize="9.5"
-                  fontWeight="500"
-                >
+                <text x={23} y={20} fill="var(--text-secondary)" fontSize="9.5" fontWeight="500">
                   {node.is_quarantined ? 'Quarantined' : meta.label}
                 </text>
-                <text
-                  x={12}
-                  y={37}
-                  fill="var(--text-primary)"
-                  fontSize="11"
-                  fontWeight="600"
-                >
+                <text x={12} y={37} fill="var(--text-primary)" fontSize="11" fontWeight="600">
                   {truncate(node.display_name.replace(/^(Policy|AWS Role|Okta):\s*/, ''))}
                 </text>
               </g>
@@ -199,7 +254,7 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
       {blast.paths.length > 0 && (
         <div style={{ marginTop: 14 }}>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 6 }}>
-            Access Paths
+            Access Paths {rootQuarantined ? '(Blocked while quarantined)' : ''}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {blast.paths.slice(0, 3).map((path, idx) => (
@@ -214,9 +269,12 @@ export function BlastRadiusGraph({ blast }: { blast: BlastRadius }) {
                   color: 'var(--text-secondary)',
                   overflowX: 'auto',
                   whiteSpace: 'nowrap',
+                  textDecoration: rootQuarantined ? 'line-through' : undefined,
                 }}
               >
-                {path.map((p) => p.display_name.replace(/^(Policy|AWS Role|Okta):\s*/, '')).join('  ›  ')}
+                {path
+                  .map((p) => p.display_name.replace(/^(Policy|AWS Role|Okta):\s*/, ''))
+                  .join('  ›  ')}
               </div>
             ))}
           </div>

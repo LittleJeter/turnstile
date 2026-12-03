@@ -1,7 +1,7 @@
 from collections import Counter
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -50,7 +50,4 @@ def list_identities(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
 
 @router.get("/{identity_id:path}/blast-radius", response_model=BlastRadiusOut)
 def get_identity_blast_radius(identity_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    result = compute_blast_radius(db, identity_id)
-    if result["resolved_node_id"] is None:
-        raise HTTPException(status_code=404, detail=f"Identity '{identity_id}' not found in IAM graph")
-    return result
+    return compute_blast_radius(db, identity_id)

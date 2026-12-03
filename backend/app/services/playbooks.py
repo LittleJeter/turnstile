@@ -31,6 +31,12 @@ PLAYBOOK_CATALOG: dict[str, dict[str, str]] = {
     },
 }
 
+RESTORE_META = {
+    "label": "Lift Quarantine & Restore Simulated Access",
+    "description": "Reverses simulated suspension, detaches inline quarantine policies, and re-opens investigation.",
+    "provider": "okta",
+}
+
 
 def execute_playbook(
     db: Session,
@@ -38,22 +44,49 @@ def execute_playbook(
     action_type: str,
     actor_id: str,
     incident_id: int | None = None,
+    alert_id: int | None = None,
     executed_by: str = "soc-analyst",
 ) -> PlaybookExecution:
-    if action_type not in PLAYBOOK_CATALOG:
+    is_restore = action_type == "restore_identity_access"
+    if not is_restore and action_type not in PLAYBOOK_CATALOG:
         raise ValueError(f"Unsupported containment playbook: {action_type}")
+
+    # Resolve incident_id from alert_id if run directly from a single alert
+    target_alert: Alert | None = db.get(Alert, alert_id) if alert_id is not None else None
+    if incident_id is None and target_alert is not None:
+        incident_id = target_alert.incident_id
 
     now = datetime.now(UTC)
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     node = resolve_identity_node(db, actor_id)
-    target_email = (node.email if node and node.email else actor_id)
+    target_email = node.email if node and node.email else actor_id
     target_user = target_email.split("@")[0] if "@" in target_email else target_email
-    meta = PLAYBOOK_CATALOG[action_type]
+    meta = RESTORE_META if is_restore else PLAYBOOK_CATALOG[action_type]
 
     artifacts: dict[str, Any] = {"mode": "simulated_dry_run", "timestamp": now_iso}
     summary = ""
 
-    if action_type == "revoke_okta_sessions":
+    if is_restore:
+        okta_uid = f"00u_{target_user}"
+        if node:
+            node.is_suspended = False
+            node.quarantine_policy_attached = False
+            node.sessions_revoked_at = None
+            if node.active_access_keys:
+                node.active_access_keys = [
+                    {**k, "status": "Active"} for k in node.active_access_keys
+                ]
+        summary = (
+            f"[SIMULATED RESTORE] Lifted quarantine and restored simulated access for {target_email}. "
+            f"Incident moved back to Investigating for analyst verification."
+        )
+        artifacts["cli_commands"] = [
+            f'curl -X POST "https://acme.okta.com/api/v1/users/{okta_uid}/lifecycle/unsuspend" '
+            '-H "Authorization: SSWS $OKTA_API_TOKEN"',
+            f"aws iam delete-user-policy --user-name {target_email} --policy-name TurnstileExplicitDenyQuarantine",
+        ]
+
+    elif action_type == "revoke_okta_sessions":
         okta_uid = f"00u_{target_user}"
         if node:
             node.is_suspended = True
@@ -74,7 +107,7 @@ def execute_playbook(
             "Version": "2012-10-17",
             "Statement": [
                 {
-                    "Sid": "AegisIDExplicitDenyQuarantine",
+                    "Sid": "TurnstileExplicitDenyQuarantine",
                     "Effect": "Deny",
                     "Action": "*",
                     "Resource": "*",
@@ -84,13 +117,13 @@ def execute_playbook(
         if node:
             node.quarantine_policy_attached = True
         summary = (
-            f"[SIMULATED] Attached AegisIDExplicitDenyQuarantine inline policy to {target_email}. "
+            f"[SIMULATED] Attached TurnstileExplicitDenyQuarantine inline policy to {target_email}. "
             f"All AWS API calls are now explicitly denied."
         )
         artifacts["iam_policy_json"] = deny_policy
         artifacts["cli_commands"] = [
             f"aws iam put-user-policy --user-name {target_email} "
-            f"--policy-name AegisIDExplicitDenyQuarantine "
+            f"--policy-name TurnstileExplicitDenyQuarantine "
             f"--policy-document '{json.dumps(deny_policy)}'"
         ]
 
@@ -126,7 +159,7 @@ def execute_playbook(
             "Version": "2012-10-17",
             "Statement": [
                 {
-                    "Sid": "AegisIDRevokeOlderSessions",
+                    "Sid": "TurnstileRevokeOlderSessions",
                     "Effect": "Deny",
                     "Action": "*",
                     "Resource": "*",
@@ -144,22 +177,30 @@ def execute_playbook(
         artifacts["iam_policy_json"] = revoke_policy
         artifacts["cli_commands"] = [
             f"aws iam put-role-policy --role-name {role_name} "
-            f"--policy-name AWSRevokeOlderSessions "
+            f"--policy-name TurnstileRevokeOlderSessions "
             f"--policy-document '{json.dumps(revoke_policy)}'"
         ]
 
+    # Invariant: Playbooks never auto-resolve an incident; only an analyst can mark Resolved/Dismissed.
     if incident_id is not None:
         inc = db.get(Incident, incident_id)
-        if inc and inc.status in {"open", "investigating"}:
-            inc.status = "contained"
+        if inc:
+            if is_restore and inc.status == "contained":
+                inc.status = "investigating"
+            elif not is_restore and inc.status in {"open", "investigating"}:
+                inc.status = "contained"
 
     execution = PlaybookExecution(
         incident_id=incident_id,
         actor_id=target_email,
         action_type=action_type,
         action_label=meta["label"],
-        status="simulated_success",
-        parameters={"target_actor": target_email, "node_id": node.id if node else None},
+        status="simulated_restore" if is_restore else "simulated_success",
+        parameters={
+            "target_actor": target_email,
+            "node_id": node.id if node else None,
+            "alert_id": alert_id,
+        },
         summary=summary,
         generated_artifacts=artifacts,
         executed_by=executed_by,
@@ -168,21 +209,26 @@ def execute_playbook(
     db.add(execution)
     db.flush()
 
-    # Log the containment / session-clearing action directly onto the associated Alert(s)
-    if incident_id is not None:
-        alert_stmt = select(Alert).where(Alert.incident_id == incident_id)
-    else:
-        alert_stmt = select(Alert).where(Alert.actor_id == target_email.lower())
-
     action_entry = {
         "execution_id": execution.id,
         "action_type": action_type,
         "action_label": meta["label"],
+        "is_restore": is_restore,
         "summary": summary,
         "executed_by": executed_by,
         "executed_at": now_iso,
     }
-    for alert in db.scalars(alert_stmt).all():
+
+    if target_alert is not None and incident_id is None:
+        alerts_to_log = [target_alert]
+    elif incident_id is not None:
+        alerts_to_log = list(db.scalars(select(Alert).where(Alert.incident_id == incident_id)).all())
+    else:
+        alerts_to_log = list(
+            db.scalars(select(Alert).where(Alert.actor_id == target_email.lower())).all()
+        )
+
+    for alert in alerts_to_log:
         alert.actions_taken = [*(alert.actions_taken or []), action_entry]
 
     db.commit()

@@ -1,4 +1,4 @@
-import { ChevronRight, CheckCircle2 } from 'lucide-react';
+import { ChevronRight, CheckCircle2, MinusCircle } from 'lucide-react';
 import type { DashboardSummary, IncidentSummary } from '../types/itdr';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
 
@@ -68,7 +68,11 @@ export function DashboardPage({
         <div className="kpi-card">
           <div className="kpi-label">High-Exposure Identities</div>
           <div className="kpi-value tabular">{kpis.high_risk_identities}</div>
-          <div className="kpi-meta">Exposure score 70 or above</div>
+          <div className="kpi-meta">
+            {kpis.unmapped_alerts > 0
+              ? `${kpis.unmapped_alerts} alert(s) from unmapped principals`
+              : 'Exposure score 70 or above'}
+          </div>
         </div>
 
         <div className="kpi-card">
@@ -84,15 +88,11 @@ export function DashboardPage({
       </div>
 
       <div className="grid-2" style={{ marginBottom: 24 }}>
-        {/* Priority Incidents — Apple Inset Grouped List */}
+        {/* Priority Incidents */}
         <div>
           <h2 className="section-title">
             <span>Priority Incidents</span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onNavigate('incidents')}
-            >
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate('incidents')}>
               See All
             </button>
           </h2>
@@ -145,7 +145,7 @@ export function DashboardPage({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                       <div style={{ textAlign: 'end' }}>
                         <div className="tabular" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
-                          {inc.max_blast_radius}
+                          {inc.max_blast_radius !== null ? inc.max_blast_radius : 'Unknown'}
                         </div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
                           Exposure
@@ -267,7 +267,7 @@ export function DashboardPage({
         <h2 className="section-title">
           <span>MITRE ATT&amp;CK Cloud Coverage</span>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
-            {kpis.active_rules} active rules across {summary.mitre_coverage.length} tactics
+            {kpis.active_rules} of {kpis.total_rules} rules active across {summary.mitre_coverage.length} tactics
           </span>
         </h2>
         <div className="card">
@@ -279,6 +279,7 @@ export function DashboardPage({
                   <div
                     key={tech.rule_id}
                     className={`mitre-cell ${tech.alert_hits > 0 ? 'detected' : ''}`}
+                    style={{ opacity: tech.enabled ? 1 : 0.55 }}
                   >
                     <div
                       style={{
@@ -294,7 +295,9 @@ export function DashboardPage({
                       >
                         {tech.technique_id}
                       </span>
-                      {tech.alert_hits > 0 ? (
+                      {!tech.enabled ? (
+                        <MinusCircle size={14} color="var(--text-tertiary)" />
+                      ) : tech.alert_hits > 0 ? (
                         <span className="status-pill tabular">
                           <span className="status-dot dot-critical" />
                           {tech.alert_hits}
@@ -310,6 +313,65 @@ export function DashboardPage({
                 ))}
               </div>
             ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Honest Coverage Blind Spots & Architectural Invariants */}
+      <div className="grid-2" style={{ marginBottom: 24 }}>
+        <div>
+          <h2 className="section-title">
+            <span>Visibility Blind Spots</span>
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-tertiary)', fontWeight: 400 }}>
+              What Turnstile does not claim to see
+            </span>
+          </h2>
+          <div className="card-flush">
+            <div className="inset-list">
+              {summary.blind_spots.map((bs, idx) => (
+                <div key={idx} className="list-row" style={{ alignItems: 'flex-start' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 3 }}>
+                      <span
+                        className={`status-dot ${
+                          bs.area.startsWith('Rule Disabled') ? 'dot-high' : 'dot-neutral'
+                        }`}
+                      />
+                      <strong style={{ fontSize: '0.86rem' }}>{bs.area}</strong>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      {bs.detail}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 className="section-title">
+            <span>System Invariants</span>
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-tertiary)', fontWeight: 400 }}>
+              Enforced in code &amp; tests
+            </span>
+          </h2>
+          <div className="card-flush">
+            <div className="inset-list">
+              {summary.invariants.map((inv, idx) => (
+                <div key={idx} className="list-row" style={{ alignItems: 'flex-start' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 3 }}>
+                      <span className="status-dot dot-ok" />
+                      <strong style={{ fontSize: '0.86rem' }}>{inv.name}</strong>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      {inv.detail}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -356,7 +418,7 @@ export function DashboardPage({
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span className="tabular" style={{ fontWeight: 600 }}>
-                        {id.blast_radius_score}
+                        {id.blast_radius_score ?? 'Unknown'}
                       </span>
                       <SeverityBadge severity={id.blast_radius_tier} />
                     </div>

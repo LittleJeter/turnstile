@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aegisid-backend"
-version = "0.1.0"
-description = "AegisID — Cloud Identity Threat Detection & Response (ITDR) Backend"
+name = "turnstile-backend"
+version = "0.2.0"
+description = "Turnstile — Cloud Identity Threat Detection & Response (ITDR) Backend"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",

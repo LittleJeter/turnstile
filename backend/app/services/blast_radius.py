@@ -347,11 +347,13 @@ def compute_blast_radius(db: Session, actor_id: str) -> dict[str, Any]:
     """Traverse the IAM & Okta graph via BFS to quantify identity blast radius."""
     start_node = resolve_identity_node(db, actor_id)
     if not start_node:
+        # Invariant: An unmapped identity never receives a fabricated numeric exposure score.
         return {
             "actor_id": actor_id,
             "resolved_node_id": None,
-            "score": 35,
-            "tier": "medium",
+            "is_known_identity": False,
+            "score": None,
+            "tier": "unknown",
             "reachable_crown_jewels": [],
             "paths": [],
             "graph_nodes": [],
@@ -440,6 +442,7 @@ def compute_blast_radius(db: Session, actor_id: str) -> dict[str, Any]:
     return {
         "actor_id": actor_id,
         "resolved_node_id": start_node.id,
+        "is_known_identity": True,
         "score": score,
         "tier": tier,
         "reachable_crown_jewels": [

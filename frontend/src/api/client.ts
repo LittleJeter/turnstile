@@ -105,6 +105,7 @@ export const api = {
 
   executePlaybook: (body: {
     incident_id?: number | null;
+    alert_id?: number | null;
     actor_id: string;
     action_type: string;
     executed_by?: string;

@@ -1,6 +1,26 @@
-# AegisID — Cloud ITDR & SOC Triage Platform
+# Turnstile
 
-**AegisID** is a self-contained **Cloud Identity Threat Detection & Response (ITDR)** and **SOC Triage Platform** that normalizes **AWS CloudTrail** and **Okta System Logs** into an **OCSF-aligned schema**, evaluates **Detection-as-Code YAML rules** mapped to **MITRE ATT&CK Cloud**, quantifies **IAM blast radius** via identity graph traversal, correlates multi-stage incidents, and runs **safe simulated SOAR containment playbooks**.
+**Cloud identity threat detection and response — normalizes Okta and AWS CloudTrail telemetry into OCSF, evaluates declarative YAML detections, maps IAM blast radius, and logs dry-run containment directly onto alerts.**
+
+Every federated cloud session crosses a gate: Okta authenticates the human, mints a SAML or OIDC assertion, and hands off to an AWS STS role that holds real permissions. **Turnstile** watches both sides of that crossing together:
+
+- **Normalizes both sides to OCSF.** AWS CloudTrail (`Records[]`, JSON, NDJSON) and Okta System Logs map into OCSF classes `3001` (*Account Change*), `3002` (*Authentication*), and `6003` (*API Activity*).
+- **Runs Detection-as-Code with CI unit tests.** Ten declarative YAML rules (`event_match`, sliding-window `threshold`, cross-source `sequence`, and Haversine `geo_velocity`) validated in CI against paired positive and negative test fixtures plus a zero-false-positive benign baseline.
+- **Exports starting-point SIEM queries.** Every rule compiles deterministically into **Sigma YAML**, **CloudTrail Lake SQL**, and **Splunk SPL** from the Rules inspector.
+- **Quantifies IAM exposure honestly.** Traverses `User → Okta Group → Assumable AWS Role → IAM Policy → Crown-Jewel Resource` via BFS—and reports unmapped principals as **Unknown**, never a fabricated low score.
+- **Contains and restores in dry-run mode.** Clearing Okta/STS sessions, attaching an IAM explicit-deny quarantine policy, or disabling static keys logs directly onto each alert, updates the IAM graph state, outputs copyable AWS CLI / Okta REST commands, and can be reversed via **Lift Quarantine**.
+
+---
+
+## Invariants enforced in code
+
+| Invariant | How it's enforced |
+|---|---|
+| **Deterministic core — zero LLM dependency** | OCSF normalization, sequence/threshold/geo-velocity evaluation, BFS exposure scoring, and Sigma/SQL/SPL transpilation are 100% deterministic Python. |
+| **Unmapped identity = `Unknown`, never `0`** | `compute_blast_radius` returns `score: None, tier: "unknown"` when an actor is absent from the IAM graph so missing inventory is never rendered as low risk. |
+| **Coverage is reported alongside blind spots** | Overview lists structural telemetry gaps (e.g., S3 Data Events, Entra/GCP, container runtime) and dynamically adds any disabled YAML rule to **Visibility Blind Spots**. |
+| **Containment never auto-resolves** | Simulated playbooks move an incident to `contained` (and `restore_identity_access` returns it to `investigating`); only an analyst can mark `resolved_tp` or `resolved_fp`. |
+| **Zero host credential or shell execution** | Turnstile never reads `~/.aws`, never invokes `subprocess`, and enforces a 10 MB JSON/NDJSON upload ceiling. |
 
 ---
 
@@ -10,33 +30,15 @@
 flowchart LR
     CT["AWS CloudTrail\n(JSON / NDJSON)"] --> NORM["OCSF Normalizer\n(3001 / 3002 / 6003)"]
     OK["Okta System Logs\n(JSON / NDJSON)"] --> NORM
-    SIM["Attack Scenario\nSimulator"] --> NORM
-    NORM --> DET["Detection-as-Code Engine\n(YAML: Match / Threshold / Sequence / Geo)"]
-    DET --> GRAPH["IAM Blast-Radius\nBFS Graph Engine"]
+    SIM["Scenario Simulator"] --> NORM
+    NORM --> DET["Detection-as-Code Engine\n(YAML: Match · Threshold · Sequence · Geo)"]
+    DET --> GRAPH["IAM Exposure Graph\n(BFS · Unknown-Safe)"]
     GRAPH --> CORR["Cross-Source Incident\nCorrelator"]
     CORR --> DB[("PostgreSQL / SQLite")]
-    SOAR["Simulated SOAR\nContainment Playbooks"] --> DB
-    DB <--> UI["React + TypeScript\nSOC Analyst UI"]
+    SOAR["Dry-Run Containment\n& Lift Quarantine"] --> DB
+    DET --> SIEM["Transpiler\n(Sigma · SQL · SPL)"]
+    DB <--> UI["Apple HIG Web Console\n(React + TypeScript + ⌘K)"]
 ```
-
----
-
-## Key Capabilities
-
-1. **OCSF Log Normalization (`backend/app/ingestion/normalizer.py`)**
-   - Auto-detects AWS CloudTrail (`Records[]`, single JSON, NDJSON) and Okta System Log payloads.
-   - Maps events to OCSF classes `3001` (*Account Change*), `3002` (*Authentication*), and `6003` (*API Activity*).
-2. **Detection-as-Code Engine (`backend/detections/rules/*.yaml`)**
-   - 10 declarative YAML rules supporting `event_match`, sliding-window `threshold` (with distinct field counting), multi-step cross-source `sequence`, and Haversine `geo_velocity` (impossible travel).
-   - Validated in CI via `python -m app.engine.validate_rules` + paired positive/negative unit tests (`backend/detections/tests/*.yaml`) and a zero-false-positive benign baseline suite.
-3. **IAM Blast-Radius Graph (`backend/app/services/blast_radius.py`)**
-   - Models Okta Users → Okta Groups → AWS SAML Assumable Roles → IAM Policies → Crown-Jewel Resources (`SecretsManager`, `S3 PII Data Lake`, `EKS`, `CloudTrail`, `Okta Tenant`).
-   - Computes a 0–100 blast-radius score and exact privilege-escalation chains for every alert and incident.
-4. **Cross-Source Incident Correlation & SOC Triage**
-   - Correlates related Okta + AWS alerts for the same identity into a single kill-chain incident.
-   - Supports status transitions (`open`, `investigating`, `contained`, `resolved_tp`, `resolved_fp`), analyst notes, live rule dry-run testing, raw OCSF/source JSON inspection, and Markdown/JSON report export.
-5. **Safe Simulated SOAR Containment Playbooks**
-   - Executes in dry-run mode (mutating only AegisID's local database) and generates production-ready AWS CLI commands, explicit-deny IAM JSON policies (`AegisIDExplicitDenyQuarantine`, `aws:TokenIssueTime` STS revocation), and Okta REST API calls.
 
 ---
 
@@ -57,36 +59,21 @@ flowchart LR
 
 ---
 
-## Quickstart (Docker Compose — Fully Isolated)
+## Quickstart (Docker Compose — Isolated)
 
 ```bash
 docker compose up --build
 ```
 
-- **SOC Analyst UI:** http://localhost:3000
-- **FastAPI OpenAPI Docs:** http://localhost:8000/docs
-- Ports bind strictly to `127.0.0.1` and containers communicate on a private Docker bridge network.
+- **Turnstile Console:** http://localhost:3000
+- **OpenAPI Docs:** http://localhost:8000/docs
 
-### Local Development (No Docker Required)
+### Local Development & Test Suite
 
 ```bash
-# 1. Backend (auto-seeds SQLite with 3 attack scenarios + benign baseline)
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-uvicorn app.main:app --reload
-
-# 2. Frontend (separate terminal)
-cd frontend
-npm install
-npm run dev
-```
-
-### Running Tests & Detection-as-Code CI Checks
-
-```bash
-cd backend
 python -m app.engine.validate_rules
 pytest -v
 ruff check app tests
@@ -94,8 +81,8 @@ ruff check app tests
 
 ---
 
-## Security & Threat Model of AegisID
+## What has not been exercised
 
-- **Zero live credential access:** AegisID runs fully offline with pre-seeded telemetry and simulated containment playbooks; it never reads `~/.aws` or executes shell commands on the host.
-- **Safe log ingestion:** Enforces a strict 10 MB upload ceiling, structured JSON/NDJSON parsing via `json.loads` (no `eval`), and Pydantic schema validation on all API and YAML inputs.
-- **Container hardening:** Backend runs as non-root user (`uid 10001`), Nginx applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`, and Compose ports bind to `127.0.0.1`.
+- **Live cloud polling & webhook ingestion:** Turnstile parses real CloudTrail and Okta JSON/NDJSON exports via upload and API, but does not poll live AWS SQS/S3 EventBridge queues or Okta Event Hooks in v0.2.
+- **IAM policy condition evaluation:** The BFS exposure graph traverses seeded/imported role-to-policy-to-resource edges rather than evaluating full AWS IAM JSON `Condition` blocks (`aws:SourceVpc`, `StringLike`, permission boundaries, SCPs).
+- **Live SOAR execution:** Playbooks intentionally emit verified CLI/API artifacts and mutate local state only; live execution against production Okta/AWS APIs is out of scope by design.

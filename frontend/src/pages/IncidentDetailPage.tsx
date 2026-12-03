@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, Copy, Download, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Copy, Download, RotateCcw, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { IncidentDetail, NormalizedEvent, PlaybookCatalogItem } from '../types/itdr';
 import { BlastRadiusGraph } from '../components/BlastRadiusGraph';
@@ -73,12 +73,13 @@ export function IncidentDetailPage({
     await loadDetail();
   };
 
-  const handleExecutePlaybook = async (actionType: string) => {
+  const handleExecutePlaybook = async (actionType: string, alertId?: number) => {
     if (!detail) return;
     setBusyAction(actionType);
     try {
       const exec = await api.executePlaybook({
         incident_id: detail.id,
+        alert_id: alertId,
         actor_id: detail.actor_id,
         action_type: actionType,
       });
@@ -97,7 +98,7 @@ export function IncidentDetailPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aegisid-incident-${detail.id}.md`;
+    a.download = `turnstile-incident-${detail.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify(`Exported report #${detail.id}`);
@@ -189,10 +190,24 @@ export function IncidentDetailPage({
           <div>
             <h2 className="section-title">
               <span>Identity Exposure</span>
-              {isQuarantined ? (
+              {!detail.blast_radius.is_known_identity ? (
                 <span className="status-pill">
-                  <span className="status-dot dot-ok" /> Quarantined
+                  <span className="status-dot dot-neutral" /> Unmapped Principal
                 </span>
+              ) : isQuarantined ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="status-pill">
+                    <span className="status-dot dot-ok" /> Quarantined
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleExecutePlaybook('restore_identity_access')}
+                  >
+                    <RotateCcw size={12} /> Lift Quarantine
+                  </button>
+                </div>
               ) : (
                 <span className="status-pill">
                   <span className="status-dot dot-critical" /> Uncontained
@@ -273,11 +288,19 @@ export function IncidentDetailPage({
                                 fontSize: '0.79rem',
                               }}
                             >
-                              <CheckCircle2
-                                size={14}
-                                color="var(--ok)"
-                                style={{ flexShrink: 0, marginTop: 2 }}
-                              />
+                              {act.is_restore ? (
+                                <RotateCcw
+                                  size={14}
+                                  color="var(--accent)"
+                                  style={{ flexShrink: 0, marginTop: 2 }}
+                                />
+                              ) : (
+                                <CheckCircle2
+                                  size={14}
+                                  color="var(--ok)"
+                                  style={{ flexShrink: 0, marginTop: 2 }}
+                                />
+                              )}
                               <div style={{ minWidth: 0 }}>
                                 <div style={{ fontWeight: 600 }}>
                                   {act.action_label}{' '}
@@ -288,7 +311,13 @@ export function IncidentDetailPage({
                                       fontSize: '0.74rem',
                                     }}
                                   >
-                                    · {new Date(act.executed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} by {act.executed_by}
+                                    ·{' '}
+                                    {new Date(act.executed_at).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      second: '2-digit',
+                                    })}{' '}
+                                    by {act.executed_by}
                                   </span>
                                 </div>
                                 <div style={{ color: 'var(--text-secondary)' }}>{act.summary}</div>
@@ -391,25 +420,16 @@ export function IncidentDetailPage({
                     className="list-row"
                     style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 10,
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{pb.label}</div>
-                        <div
-                          style={{
-                            fontSize: '0.79rem',
-                            color: 'var(--text-secondary)',
-                            marginTop: 2,
-                          }}
-                        >
-                          {pb.description}
-                        </div>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{pb.label}</div>
+                      <div
+                        style={{
+                          fontSize: '0.79rem',
+                          color: 'var(--text-secondary)',
+                          marginTop: 2,
+                        }}
+                      >
+                        {pb.description}
                       </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -425,6 +445,32 @@ export function IncidentDetailPage({
                     </div>
                   </div>
                 ))}
+
+                {isQuarantined && (
+                  <div
+                    className="list-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>
+                        Lift Quarantine &amp; Restore Access
+                      </div>
+                      <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        Reverses simulated suspension and moves incident back to Investigating.
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busyAction !== null}
+                        onClick={() => void handleExecutePlaybook('restore_identity_access')}
+                      >
+                        <RotateCcw size={13} /> Restore Access
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -445,7 +491,12 @@ export function IncidentDetailPage({
                     >
                       <strong style={{ fontSize: '0.85rem' }}>{exec.action_label}</strong>
                       <span className="status-pill">
-                        <span className="status-dot dot-ok" /> Simulated
+                        <span
+                          className={`status-dot ${
+                            exec.status === 'simulated_restore' ? 'dot-low' : 'dot-ok'
+                          }`}
+                        />
+                        {exec.status === 'simulated_restore' ? 'Restored' : 'Simulated'}
                       </span>
                     </div>
                     <div

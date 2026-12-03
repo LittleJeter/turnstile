@@ -1,4 +1,4 @@
-export type Severity = 'critical' | 'high' | 'medium' | 'low';
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'unknown';
 export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'resolved_tp' | 'resolved_fp';
 
 export interface NormalizedEvent {
@@ -29,6 +29,7 @@ export interface AlertActionLog {
   execution_id: number;
   action_type: string;
   action_label: string;
+  is_restore?: boolean;
   summary: string;
   executed_by: string;
   executed_at: string;
@@ -49,7 +50,7 @@ export interface AlertItem {
   evidence: Record<string, unknown>;
   recommended_actions: string[];
   actions_taken: AlertActionLog[];
-  blast_radius_score: number;
+  blast_radius_score: number | null;
   blast_radius_tier: Severity;
   blast_radius_details: Record<string, unknown>;
   event_time: string;
@@ -102,7 +103,7 @@ export interface IdentityNode {
 }
 
 export interface IdentityListItem extends IdentityNode {
-  blast_radius_score: number;
+  blast_radius_score: number | null;
   blast_radius_tier: Severity;
   reachable_crown_jewels: CrownJewel[];
   alert_count: number;
@@ -111,7 +112,8 @@ export interface IdentityListItem extends IdentityNode {
 export interface BlastRadius {
   actor_id: string;
   resolved_node_id: string | null;
-  score: number;
+  is_known_identity: boolean;
+  score: number | null;
   tier: Severity;
   reachable_crown_jewels: CrownJewel[];
   paths: Array<Array<{ id: string; display_name: string; node_type: string; provider: string }>>;
@@ -155,7 +157,7 @@ export interface IncidentSummary {
   actor_display: string;
   mitre_tactics: string[];
   mitre_techniques: string[];
-  max_blast_radius: number;
+  max_blast_radius: number | null;
   alert_count: number;
   summary: string;
   first_seen: string;
@@ -191,6 +193,11 @@ export interface DetectionRuleItem {
   recommended_actions: string[];
   source_file: string;
   raw_yaml: string;
+  transpiled_queries: {
+    sigma: string;
+    sql: string;
+    spl: string;
+  };
   alert_hits: number;
 }
 
@@ -205,10 +212,11 @@ export interface DashboardSummary {
     active_rules: number;
     total_rules: number;
     high_risk_identities: number;
+    unmapped_alerts: number;
     playbooks_executed: number;
   };
-  alert_severity_breakdown: Record<Severity, number>;
-  incident_severity_breakdown: Record<Severity, number>;
+  alert_severity_breakdown: Record<string, number>;
+  incident_severity_breakdown: Record<string, number>;
   source_breakdown: Record<string, number>;
   ocsf_class_breakdown: Record<string, number>;
   mitre_coverage: Array<{
@@ -230,12 +238,14 @@ export interface DashboardSummary {
     email: string | null;
     provider: string;
     privilege_level: string;
-    blast_radius_score: number;
+    blast_radius_score: number | null;
     blast_radius_tier: Severity;
     crown_jewel_count: number;
     alert_count: number;
     is_quarantined: boolean;
   }>;
+  blind_spots: Array<{ area: string; detail: string }>;
+  invariants: Array<{ name: string; detail: string }>;
 }
 
 export interface ScenarioItem {

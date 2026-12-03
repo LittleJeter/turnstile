@@ -24,6 +24,14 @@ def _max_severity(a: str, b: str) -> str:
     return a if SEVERITY_RANK.get(a, 0) >= SEVERITY_RANK.get(b, 0) else b
 
 
+def _max_nullable_score(a: int | None, b: int | None) -> int | None:
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return max(a, b)
+
+
 def _event_to_dict(ev: NormalizedEvent) -> dict[str, Any]:
     return {
         "event_uid": ev.event_uid,
@@ -60,7 +68,7 @@ def _find_or_create_incident(
     match: RuleMatch,
     canonical_actor: str,
     actor_display: str,
-    blast_score: int,
+    blast_score: int | None,
     blast_tier: str,
 ) -> Incident:
     window = timedelta(minutes=settings.correlation_window_minutes)
@@ -113,7 +121,7 @@ def _find_or_create_incident(
         )
         incident.mitre_tactics = tactics
         incident.mitre_techniques = techs
-        incident.max_blast_radius = max(incident.max_blast_radius, blast_score)
+        incident.max_blast_radius = _max_nullable_score(incident.max_blast_radius, blast_score)
         incident.alert_count += 1
         incident.first_seen = min(_as_utc(incident.first_seen), ev_time)
         incident.last_seen = max(_as_utc(incident.last_seen), ev_time)
@@ -121,9 +129,12 @@ def _find_or_create_incident(
             incident.title = (
                 f"Multi-Stage Cloud Identity Attack ({' → '.join(tactics[:3])}) — {actor_display}"
             )
+        exposure_text = (
+            f"{incident.max_blast_radius}/100" if incident.max_blast_radius is not None else "unmapped"
+        )
         incident.summary = (
             f"Correlated {incident.alert_count} alerts across {', '.join(tactics)} "
-            f"for {actor_display} (max blast radius: {incident.max_blast_radius}/100)."
+            f"for {actor_display} (exposure: {exposure_text})."
         )
     return incident
 
@@ -151,7 +162,6 @@ def ingest_and_correlate(
 
     db.flush()
 
-    # Load all normalized events ordered chronologically for stateful sequence/threshold/geo rules
     all_events = [
         _event_to_dict(ev)
         for ev in db.scalars(
@@ -199,10 +209,12 @@ def ingest_and_correlate(
             matched_event_ids=match.matched_event_ids,
             evidence=match.evidence,
             recommended_actions=match.rule.recommended_actions,
+            actions_taken=[],
             blast_radius_score=blast["score"],
             blast_radius_tier=blast["tier"],
             blast_radius_details={
                 "resolved_node_id": blast["resolved_node_id"],
+                "is_known_identity": blast["is_known_identity"],
                 "reachable_crown_jewels": blast["reachable_crown_jewels"],
                 "path_count": len(blast["paths"]),
             },

@@ -7,17 +7,22 @@ import { SourceBadge } from '../components/SeverityBadge';
 
 interface IdentitiesPageProps {
   identities: IdentityListItem[];
+  focusedIdentityKey?: string | null;
 }
 
-export function IdentitiesPage({ identities }: IdentitiesPageProps) {
+export function IdentitiesPage({ identities, focusedIdentityKey }: IdentitiesPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [blast, setBlast] = useState<BlastRadius | null>(null);
 
   useEffect(() => {
+    if (focusedIdentityKey) {
+      setSelectedId(focusedIdentityKey);
+      return;
+    }
     if (!selectedId && identities.length > 0) {
       setSelectedId(identities[0].email ?? identities[0].id);
     }
-  }, [identities, selectedId]);
+  }, [identities, focusedIdentityKey, selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -89,7 +94,7 @@ export function IdentitiesPage({ identities }: IdentitiesPageProps) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                     <div style={{ textAlign: 'end' }}>
                       <div className="tabular" style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                        {id.blast_radius_score}
+                        {id.blast_radius_score ?? 'Unknown'}
                       </div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
                         Exposure

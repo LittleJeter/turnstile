@@ -7,6 +7,7 @@ export function SeverityBadge({ severity }: { severity: Severity | string }) {
     high: { label: 'High', dot: 'dot-high' },
     medium: { label: 'Medium', dot: 'dot-medium' },
     low: { label: 'Low', dot: 'dot-low' },
+    unknown: { label: 'Unmapped', dot: 'dot-neutral' },
   };
   const item = map[sev] ?? { label: severity, dot: 'dot-neutral' };
   return (
