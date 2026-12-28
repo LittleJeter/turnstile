@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Alert, Incident, PlaybookExecution
+from app.security import safe_cli_token
 from app.services.blast_radius import resolve_identity_node
 
 PLAYBOOK_CATALOG: dict[str, dict[str, str]] = {
@@ -81,9 +82,9 @@ def execute_playbook(
             f"Incident moved back to Investigating for analyst verification."
         )
         artifacts["cli_commands"] = [
-            f'curl -X POST "https://acme.okta.com/api/v1/users/{okta_uid}/lifecycle/unsuspend" '
+            f"curl -X POST {safe_cli_token(f'https://acme.okta.com/api/v1/users/{okta_uid}/lifecycle/unsuspend')} "
             '-H "Authorization: SSWS $OKTA_API_TOKEN"',
-            f"aws iam delete-user-policy --user-name {target_email} --policy-name TurnstileExplicitDenyQuarantine",
+            f"aws iam delete-user-policy --user-name {safe_cli_token(target_email)} --policy-name TurnstileExplicitDenyQuarantine",
         ]
 
     elif action_type == "revoke_okta_sessions":
@@ -96,9 +97,9 @@ def execute_playbook(
             f"Identity state updated to Suspended."
         )
         artifacts["cli_commands"] = [
-            f'curl -X DELETE "https://acme.okta.com/api/v1/users/{okta_uid}/sessions?oauthTokens=true" '
+            f"curl -X DELETE {safe_cli_token(f'https://acme.okta.com/api/v1/users/{okta_uid}/sessions?oauthTokens=true')} "
             '-H "Authorization: SSWS $OKTA_API_TOKEN"',
-            f'curl -X POST "https://acme.okta.com/api/v1/users/{okta_uid}/lifecycle/suspend" '
+            f"curl -X POST {safe_cli_token(f'https://acme.okta.com/api/v1/users/{okta_uid}/lifecycle/suspend')} "
             '-H "Authorization: SSWS $OKTA_API_TOKEN"',
         ]
 
@@ -122,9 +123,9 @@ def execute_playbook(
         )
         artifacts["iam_policy_json"] = deny_policy
         artifacts["cli_commands"] = [
-            f"aws iam put-user-policy --user-name {target_email} "
+            f"aws iam put-user-policy --user-name {safe_cli_token(target_email)} "
             f"--policy-name TurnstileExplicitDenyQuarantine "
-            f"--policy-document '{json.dumps(deny_policy)}'"
+            f"--policy-document {safe_cli_token(json.dumps(deny_policy))}"
         ]
 
     elif action_type == "disable_iam_access_keys":
@@ -146,8 +147,8 @@ def execute_playbook(
         )
         artifacts["disabled_keys"] = disabled_keys
         artifacts["cli_commands"] = [
-            f"aws iam update-access-key --user-name {target_email} "
-            f"--access-key-id {k} --status Inactive"
+            f"aws iam update-access-key --user-name {safe_cli_token(target_email)} "
+            f"--access-key-id {safe_cli_token(k)} --status Inactive"
             for k in disabled_keys
         ]
 
@@ -176,9 +177,9 @@ def execute_playbook(
         )
         artifacts["iam_policy_json"] = revoke_policy
         artifacts["cli_commands"] = [
-            f"aws iam put-role-policy --role-name {role_name} "
+            f"aws iam put-role-policy --role-name {safe_cli_token(role_name)} "
             f"--policy-name TurnstileRevokeOlderSessions "
-            f"--policy-document '{json.dumps(revoke_policy)}'"
+            f"--policy-document {safe_cli_token(json.dumps(revoke_policy))}"
         ]
 
     # Invariant: Playbooks never auto-resolve an incident; only an analyst can mark Resolved/Dismissed.

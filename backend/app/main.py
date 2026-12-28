@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, select, text
 
@@ -11,6 +12,7 @@ from app.database import Base, SessionLocal, engine
 from app.ingestion.scenarios import SCENARIOS
 from app.models import Alert, NormalizedEvent, PlaybookExecution
 from app.routers import alerts, dashboard, identities, incidents, ingest, playbooks, rules
+from app.security import AppSecHardeningMiddleware
 from app.services.blast_radius import seed_identity_graph
 from app.services.correlator import ingest_and_correlate
 
@@ -71,6 +73,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(AppSecHardeningMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -96,5 +99,20 @@ def health_check() -> dict[str, str]:
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if FRONTEND_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
+    resolved_dist = FRONTEND_DIST.resolve()
+    assets_dir = resolved_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str) -> FileResponse:
+        if full_path:
+            candidate = (resolved_dist / full_path).resolve()
+            if (
+                candidate.is_relative_to(resolved_dist)
+                and candidate.is_file()
+                and not any(p.startswith(".") for p in candidate.relative_to(resolved_dist).parts)
+            ):
+                return FileResponse(candidate)
+        return FileResponse(resolved_dist / "index.html")
 

@@ -10,6 +10,7 @@ from app.ingestion.normalizer import parse_log_payload
 from app.ingestion.scenarios import SCENARIOS
 from app.models import Alert, IdentityEdge, IdentityNode, Incident, NormalizedEvent, PlaybookExecution
 from app.schemas import IngestResponseOut
+from app.security import read_upload_bounded
 from app.services.blast_radius import seed_identity_graph
 from app.services.correlator import ingest_and_correlate
 
@@ -43,16 +44,14 @@ def replay_scenario(scenario_id: str, db: Session = Depends(get_db)) -> dict[str
 async def upload_log_file(
     file: UploadFile = File(...), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    content = await file.read()
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    if len(content) > max_bytes:
-        raise HTTPException(
-            status_code=413, detail=f"File exceeds {settings.max_upload_mb} MB limit"
-        )
+    content = await read_upload_bounded(file, max_bytes)
     try:
         raw_events = parse_log_payload(content)
         if not raw_events:
             raise HTTPException(status_code=400, detail="No events found in uploaded file")
+        if len(raw_events) > 5_000:
+            raise HTTPException(status_code=413, detail="Batch exceeds 5,000 events maximum")
         return ingest_and_correlate(db, raw_events, scenario_tag="manual_upload")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

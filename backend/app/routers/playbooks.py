@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,8 +19,9 @@ def get_playbook_catalog() -> list[dict[str, Any]]:
 
 @router.post("/execute", response_model=PlaybookExecutionOut)
 def run_containment_playbook(
-    payload: PlaybookExecuteIn, db: Session = Depends(get_db)
+    payload: PlaybookExecuteIn, request: Request, db: Session = Depends(get_db)
 ) -> PlaybookExecution:
+    effective_actor = getattr(request.state, "authenticated_principal", None) or payload.executed_by
     try:
         return execute_playbook(
             db,
@@ -28,7 +29,7 @@ def run_containment_playbook(
             actor_id=payload.actor_id,
             incident_id=payload.incident_id,
             alert_id=payload.alert_id,
-            executed_by=payload.executed_by,
+            executed_by=effective_actor,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
