@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TURNSTILE_", env_file=".env", extra="ignore")
 
     app_name: str = "Turnstile"
+    env: str = "development"
     database_url: str = f"sqlite:///{BACKEND_DIR / 'turnstile.db'}"
     seed_on_startup: bool = True
     max_upload_mb: int = 5
