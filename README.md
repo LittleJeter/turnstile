@@ -1,5 +1,7 @@
 # Turnstile
 
+[![CI](https://github.com/LittleJeter/turnstile/actions/workflows/ci.yml/badge.svg)](https://github.com/LittleJeter/turnstile/actions/workflows/ci.yml)
+
 **Cloud identity threat detection and response — normalizes Okta and AWS CloudTrail telemetry into OCSF, evaluates declarative YAML detections, maps IAM blast radius, and logs dry-run containment directly onto alerts.**
 
 Every federated cloud session crosses a gate: Okta authenticates the human, mints a SAML or OIDC assertion, and hands off to an AWS STS role that holds real permissions. **Turnstile** watches both sides of that crossing together:
